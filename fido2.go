@@ -5,6 +5,11 @@ package libfido2
 #include <fido/bio.h>
 #include <fido/credman.h>
 #include <stdlib.h>
+
+static void wipe_secret(void *p, size_t n) {
+	volatile char *v = p;
+	while (n--) *v++ = 0;
+}
 */
 import "C"
 import (
@@ -581,7 +586,10 @@ func (d *Device) MakeCredential(
 		}
 	}
 
-	if cErr := C.fido_dev_make_cred(dev, cCred, cStringOrNil(pin)); cErr != C.FIDO_OK {
+	cPin := cStringOrNil(pin)
+	cErr := C.fido_dev_make_cred(dev, cCred, cPin)
+	freeSecret(cPin, len(pin))
+	if cErr != C.FIDO_OK {
 		return nil, errors.Wrap(errFromCode(cErr), "failed to make credential")
 	}
 
@@ -671,7 +679,12 @@ func (d *Device) SetPIN(pin string, old string) error {
 	}
 	defer d.close(dev)
 
-	if cErr := C.fido_dev_set_pin(dev, C.CString(pin), cStringOrNil(old)); cErr != C.FIDO_OK {
+	cPin := C.CString(pin)
+	cOld := cStringOrNil(old)
+	cErr := C.fido_dev_set_pin(dev, cPin, cOld)
+	freeSecret(cPin, len(pin))
+	freeSecret(cOld, len(old))
+	if cErr != C.FIDO_OK {
 		return errors.Wrap(errFromCode(cErr), "failed to set pin")
 	}
 	return nil
@@ -780,7 +793,10 @@ func (d *Device) Assertion(
 	}
 
 	// Get assertion
-	if cErr := C.fido_dev_get_assert(dev, cAssert, cStringOrNil(pin)); cErr != C.FIDO_OK {
+	cPin := cStringOrNil(pin)
+	cErr := C.fido_dev_get_assert(dev, cAssert, cPin)
+	freeSecret(cPin, len(pin))
+	if cErr != C.FIDO_OK {
 		return nil, errors.Wrapf(errFromCode(cErr), "failed to get assertion")
 	}
 
@@ -842,7 +858,10 @@ func (d *Device) CredentialsInfo(pin string) (*CredentialsInfo, error) {
 	cCredMeta := C.fido_credman_metadata_new()
 	defer C.fido_credman_metadata_free(&cCredMeta)
 
-	if cErr := C.fido_credman_get_dev_metadata(dev, cCredMeta, cStringOrNil(pin)); cErr != C.FIDO_OK {
+	cPin := cStringOrNil(pin)
+	cErr := C.fido_credman_get_dev_metadata(dev, cCredMeta, cPin)
+	freeSecret(cPin, len(pin))
+	if cErr != C.FIDO_OK {
 		return nil, errors.Wrap(errFromCode(cErr), "failed to get credentials info")
 	}
 
@@ -869,7 +888,10 @@ func (d *Device) Credentials(rpID string, pin string) ([]*Credential, error) {
 	cRK := C.fido_credman_rk_new()
 	defer C.fido_credman_rk_free(&cRK)
 
-	if cErr := C.fido_credman_get_dev_rk(dev, C.CString(rpID), cRK, cStringOrNil(pin)); cErr != C.FIDO_OK {
+	cPin := cStringOrNil(pin)
+	cErr := C.fido_credman_get_dev_rk(dev, C.CString(rpID), cRK, cPin)
+	freeSecret(cPin, len(pin))
+	if cErr != C.FIDO_OK {
 		return nil, errors.Wrap(errFromCode(cErr), "failed to get resident key info")
 	}
 
@@ -894,7 +916,10 @@ func (d *Device) DeleteCredential(credID []byte, pin string) error {
 	}
 	defer d.close(dev)
 
-	if cErr := C.fido_credman_del_dev_rk(dev, cBytes(credID), cLen(credID), cStringOrNil(pin)); cErr != C.FIDO_OK {
+	cPin := cStringOrNil(pin)
+	cErr := C.fido_credman_del_dev_rk(dev, cBytes(credID), cLen(credID), cPin)
+	freeSecret(cPin, len(pin))
+	if cErr != C.FIDO_OK {
 		return errors.Wrap(errFromCode(cErr), "failed to delete key")
 	}
 	return nil
@@ -911,7 +936,10 @@ func (d *Device) RelyingParties(pin string) ([]*RelyingParty, error) {
 	cRP := C.fido_credman_rp_new()
 	defer C.fido_credman_rp_free(&cRP)
 
-	if cErr := C.fido_credman_get_dev_rp(dev, cRP, cStringOrNil(pin)); cErr != C.FIDO_OK {
+	cPin := cStringOrNil(pin)
+	cErr := C.fido_credman_get_dev_rp(dev, cRP, cPin)
+	freeSecret(cPin, len(pin))
+	if cErr != C.FIDO_OK {
 		return nil, errors.Wrap(errFromCode(cErr), "failed to get relying party info")
 	}
 
@@ -957,7 +985,10 @@ func (d *Device) BioEnroll(pin string) error {
 	}
 	defer C.fido_bio_enroll_free(&enrollment)
 
-	if cErr := C.fido_bio_dev_enroll_begin(dev, template, enrollment, 10000, cStringOrNil(pin)); cErr != C.FIDO_OK {
+	cPin := cStringOrNil(pin)
+	cErr := C.fido_bio_dev_enroll_begin(dev, template, enrollment, 10000, cPin)
+	freeSecret(cPin, len(pin))
+	if cErr != C.FIDO_OK {
 		return errors.Wrap(errFromCode(cErr), "failed to begin bio enrollment")
 	}
 
@@ -1016,7 +1047,10 @@ func (d *Device) BioList(pin string) ([]BioTemplate, error) {
 	}
 	defer C.fido_bio_template_array_free(&templateArray)
 
-	if cErr := C.fido_bio_dev_get_template_array(dev, templateArray, cStringOrNil(pin)); cErr != C.FIDO_OK {
+	cPin := cStringOrNil(pin)
+	cErr := C.fido_bio_dev_get_template_array(dev, templateArray, cPin)
+	freeSecret(cPin, len(pin))
+	if cErr != C.FIDO_OK {
 		return nil, errors.Wrap(errFromCode(cErr), "failed to retrieve template array")
 	}
 
@@ -1060,7 +1094,10 @@ func (d *Device) BioDelete(pin, templateId string) error {
 		return errors.Wrap(errFromCode(cErr), "failed to set template id")
 	}
 
-	if cErr := C.fido_bio_dev_enroll_remove(dev, template, cStringOrNil(pin)); cErr != C.FIDO_OK {
+	cPin := cStringOrNil(pin)
+	cErr := C.fido_bio_dev_enroll_remove(dev, template, cPin)
+	freeSecret(cPin, len(pin))
+	if cErr != C.FIDO_OK {
 		return errors.Wrap(errFromCode(cErr), "failed to remove template")
 	}
 	return nil
@@ -1093,7 +1130,10 @@ func (d *Device) BioSetTemplateName(pin, templateId, name string) error {
 		return errors.Wrap(errFromCode(cErr), "failed to set template name")
 	}
 
-	if cErr := C.fido_bio_dev_set_template_name(dev, template, cStringOrNil(pin)); cErr != C.FIDO_OK {
+	cPin := cStringOrNil(pin)
+	cErr := C.fido_bio_dev_set_template_name(dev, template, cPin)
+	freeSecret(cPin, len(pin))
+	if cErr != C.FIDO_OK {
 		return errors.Wrap(errFromCode(cErr), "failed to update template")
 	}
 	return nil
@@ -1124,6 +1164,18 @@ func cStringOrNil(s string) *C.char {
 		return nil
 	}
 	return C.CString(s)
+}
+
+// cFree is a variable so that tests can inspect the memory before it is freed.
+var cFree = func(p unsafe.Pointer) { C.free(p) }
+
+// freeSecret overwrites a C string holding a PIN before freeing it, since libfido2 does not take ownership of it.
+func freeSecret(p *C.char, n int) {
+	if p == nil {
+		return
+	}
+	C.wipe_secret(unsafe.Pointer(p), C.size_t(n))
+	cFree(unsafe.Pointer(p))
 }
 
 func cBytes(b []byte) *C.uchar {
