@@ -1,3 +1,3 @@
-# Depedencies
+# Dependencies
 
-libcbor build from c78f437182 (0.7.0)
+libcbor built from 159421e (0.15.2) by `darwin/build-libcbor.sh`
